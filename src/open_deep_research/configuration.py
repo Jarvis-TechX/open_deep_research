@@ -210,6 +210,17 @@ class Configuration(BaseModel):
             }
         }
     )
+    # Moonshot (Kimi) Configuration
+    moonshot_base_url: str = Field(
+        default="https://api.moonshot.cn/v1",
+        metadata={
+            "x_oap_ui_config": {
+                "type": "text",
+                "default": "https://api.moonshot.cn/v1",
+                "description": "Base URL for Moonshot (Kimi) API endpoint"
+            }
+        }
+    )
     # MCP server configuration
     mcp_config: Optional[MCPConfig] = Field(
         default=None,

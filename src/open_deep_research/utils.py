@@ -83,12 +83,18 @@ async def tavily_search(
     
     # Initialize summarization model with retry logic
     model_api_key = get_api_key_for_model(configurable.summarization_model, config)
-    summarization_model = init_chat_model(
-        model=configurable.summarization_model,
-        max_tokens=configurable.summarization_model_max_tokens,
-        api_key=model_api_key,
-        tags=["langsmith:nostream"]
-    ).with_structured_output(Summary).with_retry(
+    model_kwargs = {
+        "model": configurable.summarization_model,
+        "max_tokens": configurable.summarization_model_max_tokens,
+        "api_key": model_api_key,
+        "tags": ["langsmith:nostream"]
+    }
+    # Add base_url for models that need it (e.g., Moonshot)
+    base_url = get_base_url_for_model(configurable.summarization_model, config)
+    if base_url:
+        model_kwargs["base_url"] = base_url
+
+    summarization_model = init_chat_model(**model_kwargs).with_structured_output(Summary).with_retry(
         stop_after_attempt=configurable.max_structured_output_retries
     )
     
@@ -826,6 +832,9 @@ MODEL_TOKEN_LIMITS = {
     "bedrock:us.anthropic.claude-sonnet-4-20250514-v1:0": 200000,
     "bedrock:us.anthropic.claude-opus-4-20250514-v1:0": 200000,
     "anthropic.claude-opus-4-1-20250805-v1:0": 200000,
+    "moonshot:moonshot-v1-8k": 8192,
+    "moonshot:moonshot-v1-32k": 32768,
+    "moonshot:moonshot-v1-128k": 131072,
 }
 
 def get_model_token_limit(model_string):
@@ -903,15 +912,31 @@ def get_api_key_for_model(model_name: str, config: RunnableConfig):
             return api_keys.get("ANTHROPIC_API_KEY")
         elif model_name.startswith("google"):
             return api_keys.get("GOOGLE_API_KEY")
+        elif model_name.startswith("moonshot:"):
+            return api_keys.get("MOONSHOT_API_KEY")
         return None
     else:
-        if model_name.startswith("openai:"): 
+        if model_name.startswith("openai:"):
             return os.getenv("OPENAI_API_KEY")
         elif model_name.startswith("anthropic:"):
             return os.getenv("ANTHROPIC_API_KEY")
         elif model_name.startswith("google"):
             return os.getenv("GOOGLE_API_KEY")
+        elif model_name.startswith("moonshot:"):
+            return os.getenv("MOONSHOT_API_KEY")
         return None
+
+def get_base_url_for_model(model_name: str, config: RunnableConfig):
+    """Get base URL for a specific model from configuration."""
+    from open_deep_research.configuration import Configuration
+    model_name = model_name.lower()
+
+    # Only Moonshot models need custom base URL
+    if model_name.startswith("moonshot:"):
+        configurable = Configuration.from_runnable_config(config)
+        return configurable.moonshot_base_url
+
+    return None
 
 def get_tavily_api_key(config: RunnableConfig):
     """Get Tavily API key from environment or config."""
